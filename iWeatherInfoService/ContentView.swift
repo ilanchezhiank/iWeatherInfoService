@@ -20,11 +20,15 @@ struct ContentView: View {
                     .font(.largeTitle.bold())
                 serviceControls
                 HStack {
-                    Text("Places (\(model.places.count)/\(PlaceLocation.limit))")
-                        .font(.headline)
+                    Text(
+                        "Places (\(model.places.count)/\(PlaceLocation.limit))"
+                    )
+                    .font(.headline)
                     Spacer()
-                    Button("Add Place", systemImage: "plus") { showingAddPlace = true }
-                        .disabled(model.places.count >= PlaceLocation.limit)
+                    Button("Add Place", systemImage: "plus") {
+                        showingAddPlace = true
+                    }
+                    .disabled(model.places.count >= PlaceLocation.limit)
                 }
                 if let message = model.errorMessage {
                     Text(message)
@@ -114,33 +118,70 @@ struct ContentView: View {
             .sorted { $0.fetchedAt > $1.fetchedAt }
         return GroupBox(place.name) {
             Group {
-            if records.isEmpty {
-                Text(model.status == .enabled
-                     ? "Waiting for weather observations."
-                     : "Start the agent to receive weather observations.")
+                if records.isEmpty {
+                    Text(
+                        model.status == .enabled
+                            ? "Waiting for weather observations."
+                            : "Start the agent to receive weather observations."
+                    )
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-            } else {
-                Table(records) {
-                    TableColumn("Fetched") { (record: PlaceWeather) in
-                        Text(record.fetchedAt, format: .dateTime.year().month().day().hour().minute())
-                    }
-                    TableColumn("Temperature") { record in
-                        Text(record.temperature.formatted() + " °C")
-                    }
-                    TableColumn("Precipitation") { record in
-                        Text(record.precipitation.formatted() + " mm")
-                    }
-                    TableColumn("Wind speed") { record in
-                        Text(record.windSpeed.formatted() + " km/h")
+                } else {
+                    VStack(spacing: 0) {
+                        tableRow(
+                            [
+                                "Fetched", "Temperature", "Precipitation",
+                                "Wind speed",
+                            ],
+                            header: true
+                        )
+                        Divider()
+                        ForEach(Array(records.enumerated()), id: \.element.id) {
+                            index,
+                            record in
+                            tableRow(
+                                [
+                                    record.fetchedAt.formatted(
+                                        .dateTime.year().month().day().hour()
+                                            .minute()
+                                    ),
+                                    record.temperature.formatted() + " °C",
+                                    record.precipitation.formatted() + " mm",
+                                    record.windSpeed.formatted() + " km/h",
+                                ],
+                                striped: index.isMultiple(of: 2) == false
+                            )
+                        }
                     }
                 }
-                .frame(height: CGFloat(records.count) * 28 + 38)
-            }
             }
             .padding(8)
         }
+    }
+
+    private func tableRow(
+        _ values: [String],
+        header: Bool = false,
+        striped: Bool = false
+    ) -> some View {
+        HStack(spacing: 12) {
+            ForEach(values.indices, id: \.self) { index in
+                Text(values[index])
+                    .font(
+                        header ? .subheadline.weight(.semibold) : .subheadline
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            striped ? Color.secondary.opacity(0.1) : .clear,
+            in: RoundedRectangle(cornerRadius: 5)
+        )
     }
 }
 
