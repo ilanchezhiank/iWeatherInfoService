@@ -118,6 +118,16 @@ actor WeatherStore {
         try await task.value
     }
 
+    /// Skip a fetch if every place already has an observation in this calendar hour.
+    func refreshIfDue() async throws {
+        let records = try latest()
+        let places = try locations()
+        let hourStart = Calendar.current.dateInterval(of: .hour, for: Date())?.start ?? Date()
+        let fresh = Set(records.filter { $0.fetchedAt >= hourStart }.map(\.placeID))
+        guard places.contains(where: { !fresh.contains($0.id) }) else { return }
+        try await refresh()
+    }
+
     private func fetchAndSave() async throws {
         let places = try locations()
         let results = await withTaskGroup(of: PlaceWeather?.self) { group in
@@ -177,8 +187,4 @@ actor WeatherStore {
         return WeatherHistory.latest(records, for: active)
     }
 
-    func hasMissingObservations(in records: [PlaceWeather]) throws -> Bool {
-        let observed = Set(records.map(\.placeID))
-        return try locations().contains { !observed.contains($0.id) }
-    }
 }

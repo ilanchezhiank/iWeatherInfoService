@@ -9,11 +9,11 @@ for up to five places.
 - Start and stop the LaunchAgent from the main app.
 - Search Maps for a city or address and add up to five distinct places.
 - Fetch temperature, precipitation, and wind speed for every saved place at
-  agent startup, when the place list changes, and approximately every hour.
+  the start of each hour and when the place list changes.
 - Display the latest three observations per place in a table, with the local
   date and time of each fetch.
-- Refresh the app's display through XPC polling every minute while the window
-  is open. The agent continues fetching while the app is closed.
+- Refresh the app's display through XPC shortly after each hour begins.
+  The agent continues fetching while the app is closed.
 
 The app starts with Bangalore. Places can be added while the agent is stopped.
 The app saves them locally and sends the complete list to the agent when it
@@ -24,11 +24,29 @@ stops and restarts.
 
 1. The app registers the per-user agent with `SMAppService` when **Start** is
    pressed. **Stop** unregisters it.
-2. The app sends saved locations to the agent through the Mach service. The
-   agent fetches each location's current conditions from Open-Meteo and saves
-   successful observations in SwiftData.
-3. The app requests the latest three records per place over XPC. SwiftUI updates
+2. `launchd` starts the agent at the start of each hour using
+   `StartCalendarInterval`. It also starts the agent on demand when the app
+   connects to its Mach service. The agent exits after 15 seconds with no
+   active work or connections.
+3. The agent fetches current conditions from Open-Meteo when a place has no
+   observation for the current hour. It also fetches when the place list
+   changes. Successful observations are saved in SwiftData.
+4. The app sends saved locations and requests the latest three records per
+   place over XPC. SwiftUI updates
    the tables when the response arrives.
+
+### Why the app refresh schedule changed
+
+The app previously polled the agent every minute. With the agent now exiting
+when idle, each XPC poll could cause `launchd` to start it again. The app now
+refreshes shortly after each hour begins, reducing repeated launches. Opening
+the app, adding a place, or pressing **Refresh** can still contact the agent
+immediately.
+
+If the Mac is asleep at a scheduled time, `launchd` combines missed calendar
+events into one launch after wake. The agent checks for an observation in the
+current hour and fetches when needed. Hourly updates depend on the Mac being
+awake and connected to the network.
 
 The two SwiftData stores live in
 `~/Library/Application Support/com.igaaa.iWeatherInfoService.WeatherAgent/`.
@@ -41,7 +59,7 @@ the data.
 | Directory | Purpose |
 | --- | --- |
 | `iWeatherInfoService` | SwiftUI app, place search, service controls, and XPC client |
-| `WeatherUserAgent` | LaunchAgent, hourly fetch loop, SwiftData history, and XPC listener |
+| `WeatherUserAgent` | Scheduled LaunchAgent, SwiftData history, and XPC listener |
 | `WeatherShared` | Shared XPC protocol, place and weather types, and Open-Meteo request builder |
 | `iWeatherInfoServiceTests` | Unit tests for requests, decoding, validation, and history selection |
 

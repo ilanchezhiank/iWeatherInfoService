@@ -52,7 +52,16 @@ struct ContentView: View {
                 model.checkStatus()
                 await model.refresh()
                 do {
-                    try await Task.sleep(for: .seconds(60))
+                    let now = Date()
+                    let nextHour =
+                        Calendar.current.dateInterval(of: .hour, for: now)?.end
+                        ?? now.addingTimeInterval(3600)
+                    // Give the scheduled agent launch time to begin.
+                    let delay = max(
+                        1,
+                        nextHour.addingTimeInterval(20).timeIntervalSinceNow
+                    )
+                    try await Task.sleep(for: .seconds(delay))
                 } catch {
                     return
                 }

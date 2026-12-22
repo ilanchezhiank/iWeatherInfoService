@@ -15,23 +15,25 @@ private let logger = Logger(
 
 private final class WeatherService: NSObject, WeatherXPCProtocol {
     private let store: WeatherStore
+    private let lifetime: AgentLifetime
 
-    init(store: WeatherStore) {
+    init(store: WeatherStore, lifetime: AgentLifetime) {
         self.store = store
+        self.lifetime = lifetime
     }
 
     func requestWeather(with reply: @escaping (Data?, String?) -> Void) {
+        lifetime.beginWork()
         Task {
+            defer { lifetime.endWork() }
             do {
-                var places = try await store.latest()
-                if try await store.hasMissingObservations(in: places) {
-                    do {
-                        try await store.refresh()
-                    } catch {
-                        if places.isEmpty { throw error }
-                    }
-                    places = try await store.latest()
+                do {
+                    try await store.refreshIfDue()
+                } catch {
+                    if try await store.latest().isEmpty { throw error }
+                    logger.error("Weather refresh failed: \(error.localizedDescription, privacy: .private)")
                 }
+                let places = try await store.latest()
                 guard !places.isEmpty else {
                     reply(nil, "No weather has been saved yet.")
                     return
@@ -47,7 +49,9 @@ private final class WeatherService: NSObject, WeatherXPCProtocol {
     }
 
     func updatePlaces(_ data: Data, with reply: @escaping (Data?, String?) -> Void) {
+        lifetime.beginWork()
         Task {
+            defer { lifetime.endWork() }
             do {
                 let places = try JSONDecoder().decode([PlaceLocation].self, from: data)
                 try await store.updatePlaces(places)
@@ -61,9 +65,11 @@ private final class WeatherService: NSObject, WeatherXPCProtocol {
 
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
     private let store: WeatherStore
+    private let lifetime: AgentLifetime
 
-    init(store: WeatherStore) {
+    init(store: WeatherStore, lifetime: AgentLifetime) {
         self.store = store
+        self.lifetime = lifetime
     }
 
     func listener(
@@ -73,7 +79,12 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
         connection.exportedInterface = NSXPCInterface(
             with: WeatherXPCProtocol.self
         )
-        connection.exportedObject = WeatherService(store: store)
+        lifetime.connectionOpened(connection)
+        let id = ObjectIdentifier(connection)
+        connection.invalidationHandler = { [lifetime] in
+            lifetime.connectionClosed(id)
+        }
+        connection.exportedObject = WeatherService(store: store, lifetime: lifetime)
         connection.resume()
         return true
     }
@@ -81,21 +92,21 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
 
 do {
     let store = try WeatherStore()
-    let delegate = ListenerDelegate(store: store)
+    let lifetime = AgentLifetime(store: store)
+    let delegate = ListenerDelegate(store: store, lifetime: lifetime)
     let listener = NSXPCListener(machServiceName: WeatherServiceConstants.name)
     listener.delegate = delegate
     listener.resume()
 
+    lifetime.beginWork()
     Task {
-        while !Task.isCancelled {
-            do {
-                try await store.refresh()
-            } catch {
-                logger.error(
-                    "Weather refresh failed: \(error.localizedDescription, privacy: .private)"
-                )
-            }
-            try? await Task.sleep(for: .seconds(3600))
+        defer { lifetime.endWork() }
+        do {
+            try await store.refreshIfDue()
+        } catch {
+            logger.error(
+                "Weather refresh failed: \(error.localizedDescription, privacy: .private)"
+            )
         }
     }
     // Keep the listener and its delegate alive for the lifetime of the agent.

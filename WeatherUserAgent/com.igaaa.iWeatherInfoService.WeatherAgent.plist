@@ -13,5 +13,10 @@
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
 </dict>
 </plist>
