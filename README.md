@@ -30,3 +30,8 @@ register the updated executable.
 
 Run the unit tests with the scheme's test action. They cover the Open-Meteo
 request parameters, response decoding, place validation, and history selection.
+
+## Screenshot
+
+<img width="880" height="800" alt="WeatherService" src="https://github.com/user-attachments/assets/c7c8f7a1-edf1-43a0-8a7f-28a79b2364b3" />
+
