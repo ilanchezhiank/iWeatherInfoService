@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftData
+import os
 
 @Model
 final class WeatherRecord {
@@ -40,9 +41,13 @@ final class WeatherRecord {
 
 private enum WeatherFetchError: LocalizedError {
     case invalidResponse
+    case invalidPlaces
 
     var errorDescription: String? {
-        "The weather service returned an invalid response."
+        switch self {
+        case .invalidResponse: return "The weather service returned an invalid response."
+        case .invalidPlaces: return "Provide between one and five distinct, valid places."
+        }
     }
 }
 
@@ -70,9 +75,34 @@ actor WeatherStore {
             url: directory.appendingPathComponent("Weather.store")
         )
         container = try ModelContainer(
-            for: WeatherRecord.self,
+            for: WeatherRecord.self, SavedPlace.self,
             configurations: configuration
         )
+        let context = ModelContext(container)
+        if try context.fetchCount(FetchDescriptor<SavedPlace>()) == 0 {
+            context.insert(SavedPlace(.bangalore))
+            try context.save()
+        }
+    }
+
+    private func locations() throws -> [PlaceLocation] {
+        let context = ModelContext(container)
+        return try context.fetch(FetchDescriptor<SavedPlace>()).map(\.location)
+    }
+
+    /// Persist the complete list supplied by the app.
+    func updatePlaces(_ places: [PlaceLocation]) async throws {
+        guard PlaceLocation.validList(places) else { throw WeatherFetchError.invalidPlaces }
+        let context = ModelContext(container)
+        let stored = try context.fetch(FetchDescriptor<SavedPlace>())
+        guard Set(stored.map(\.location)) != Set(places) else { return }
+        for place in stored { context.delete(place) }
+        for place in places { context.insert(SavedPlace(place)) }
+        try context.save()
+        // A refresh already in progress may have captured the previous list.
+        if let refreshTask { _ = try? await refreshTask.value }
+        // The place list is saved even when the weather service is unavailable.
+        _ = try? await refresh()
     }
 
     func refresh() async throws {
@@ -80,43 +110,75 @@ actor WeatherStore {
             try await refreshTask.value
             return
         }
-        let task = Task { try await fetchAndSave() }
+        let task = Task {
+            defer { refreshTask = nil }
+            try await fetchAndSave()
+        }
         refreshTask = task
-        defer { refreshTask = nil }
         try await task.value
     }
 
     private func fetchAndSave() async throws {
-        var request = URLRequest(url: OpenMeteoForecast.bangaloreURL)
+        let places = try locations()
+        let results = await withTaskGroup(of: PlaceWeather?.self) { group in
+            for place in places {
+                group.addTask {
+                    do {
+                        return try await Self.fetchWeather(for: place)
+                    } catch {
+                        Logger(subsystem: WeatherServiceConstants.name, category: "Weather")
+                            .error("Weather fetch failed: \(error.localizedDescription, privacy: .private)")
+                        return nil
+                    }
+                }
+            }
+            var results: [PlaceWeather] = []
+            for await result in group {
+                if let result { results.append(result) }
+            }
+            return results
+        }
+        let active = Set(try locations())
+        let context = ModelContext(container)
+        for result in results where active.contains(where: { $0.id == result.placeID }) {
+            context.insert(WeatherRecord(result))
+        }
+        try context.save()
+        if results.isEmpty { throw WeatherFetchError.invalidResponse }
+    }
+
+    private nonisolated static func fetchWeather(for place: PlaceLocation) async throws -> PlaceWeather {
+        var request = URLRequest(url: OpenMeteoForecast.url(for: place))
         request.timeoutInterval = 30
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-            (200..<300).contains(http.statusCode)
-        else {
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw WeatherFetchError.invalidResponse
         }
         let forecast = try JSONDecoder().decode(
             OpenMeteoForecast.self,
             from: data
         )
-        let weather = forecast.bangaloreWeather(fetchedAt: Date())
-        let context = ModelContext(container)
-        context.insert(WeatherRecord(weather))
-        try context.save()
+        return forecast.weather(for: place, fetchedAt: Date())
     }
 
-    /// Return the newest stored observation for each place.
+    /// Return up to three newest observations for each currently configured place.
     func latest() throws -> [PlaceWeather] {
         let context = ModelContext(container)
-        let records = try context.fetch(
-            FetchDescriptor<WeatherRecord>(
+        let active = Set(try locations().map(\.id))
+        var records: [PlaceWeather] = []
+        for id in active {
+            var descriptor = FetchDescriptor<WeatherRecord>(
+                predicate: #Predicate { $0.placeID == id },
                 sortBy: [SortDescriptor(\.fetchedAt, order: .reverse)]
             )
-        )
-        var seen = Set<String>()
-        return records.compactMap { record in
-            guard seen.insert(record.placeID).inserted else { return nil }
-            return record.snapshot
-        }.sorted { $0.name < $1.name }
+            descriptor.fetchLimit = 3
+            records.append(contentsOf: try context.fetch(descriptor).map(\.snapshot))
+        }
+        return WeatherHistory.latest(records, for: active)
+    }
+
+    func hasMissingObservations(in records: [PlaceWeather]) throws -> Bool {
+        let observed = Set(records.map(\.placeID))
+        return try locations().contains { !observed.contains($0.id) }
     }
 }

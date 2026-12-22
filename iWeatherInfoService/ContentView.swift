@@ -9,8 +9,9 @@ import ServiceManagement
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var model = WeatherViewModel()
+    @ObservedObject var model: WeatherViewModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showingAddPlace = false
 
     var body: some View {
         ScrollView {
@@ -18,29 +19,30 @@ struct ContentView: View {
                 Label("Weather monitor", systemImage: "cloud.sun")
                     .font(.largeTitle.bold())
                 serviceControls
+                HStack {
+                    Text("Places (\(model.places.count)/\(PlaceLocation.limit))")
+                        .font(.headline)
+                    Spacer()
+                    Button("Add Place", systemImage: "plus") { showingAddPlace = true }
+                        .disabled(model.places.count >= PlaceLocation.limit)
+                }
                 if let message = model.errorMessage {
                     Text(message)
                         .foregroundStyle(.red)
                         .textSelection(.enabled)
                 }
-                if model.places.isEmpty {
-                    Text(
-                        model.status == .enabled
-                            ? "Waiting for the first weather observation."
-                            : "Start the agent to receive weather observations."
-                    )
-                    .foregroundStyle(.secondary)
-                } else {
-                    ForEach(model.places) { place in
-                        weatherCard(place)
-                    }
+                ForEach(model.places) { place in
+                    weatherTable(place)
                 }
             }
-            .frame(maxWidth: 620, alignment: .leading)
+            .frame(maxWidth: 900, alignment: .leading)
             .padding(24)
             .frame(maxWidth: .infinity)
         }
-        .frame(minWidth: 460, minHeight: 380)
+        .frame(minWidth: 700, minHeight: 440)
+        .sheet(isPresented: $showingAddPlace) {
+            AddPlaceView(model: model)
+        }
         .task {
             while !Task.isCancelled {
                 model.checkStatus()
@@ -107,35 +109,41 @@ struct ContentView: View {
         }
     }
 
-    private func weatherCard(_ place: PlaceWeather) -> some View {
-        GroupBox(place.name) {
-            VStack(alignment: .leading, spacing: 10) {
-                LabeledContent(
-                    "Temperature",
-                    value: place.temperature.formatted() + " °C"
-                )
-                LabeledContent(
-                    "Precipitation",
-                    value: place.precipitation.formatted() + " mm"
-                )
-                LabeledContent(
-                    "Wind speed",
-                    value: place.windSpeed.formatted() + " km/h"
-                )
-                LabeledContent("Fetched") {
-                    Text(
-                        place.fetchedAt,
-                        format: .dateTime.year().month().day().hour().minute()
-                    )
+    private func weatherTable(_ place: PlaceLocation) -> some View {
+        let records = model.observations.filter { $0.placeID == place.id }
+            .sorted { $0.fetchedAt > $1.fetchedAt }
+        return GroupBox(place.name) {
+            Group {
+            if records.isEmpty {
+                Text(model.status == .enabled
+                     ? "Waiting for weather observations."
+                     : "Start the agent to receive weather observations.")
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            } else {
+                Table(records) {
+                    TableColumn("Fetched") { (record: PlaceWeather) in
+                        Text(record.fetchedAt, format: .dateTime.year().month().day().hour().minute())
+                    }
+                    TableColumn("Temperature") { record in
+                        Text(record.temperature.formatted() + " °C")
+                    }
+                    TableColumn("Precipitation") { record in
+                        Text(record.precipitation.formatted() + " mm")
+                    }
+                    TableColumn("Wind speed") { record in
+                        Text(record.windSpeed.formatted() + " km/h")
+                    }
                 }
+                .frame(height: CGFloat(records.count) * 28 + 38)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            }
             .padding(8)
         }
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(model: WeatherViewModel(preview: true))
 }

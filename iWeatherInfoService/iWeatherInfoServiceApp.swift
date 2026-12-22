@@ -9,9 +9,11 @@ import SwiftUI
 
 @main
 struct iWeatherInfoServiceApp: App {
+    @StateObject private var model = WeatherViewModel()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(model: model)
         }
     }
 }

@@ -11,24 +11,58 @@ import ServiceManagement
 @MainActor
 final class WeatherViewModel: ObservableObject {
     @Published private(set) var status: SMAppService.Status = .notRegistered
-    @Published private(set) var places: [PlaceWeather] = []
+    @Published private(set) var places: [PlaceLocation] = []
+    @Published private(set) var observations: [PlaceWeather] = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var requesting = false
 
     private let service = WeatherAgentService()
+    private let repository: PlaceRepository?
+    private let isPreview: Bool
     private var generation = 0
+    private var placeRevision = 0
+
+    init(preview: Bool = false) {
+        isPreview = preview
+        do {
+            let repository = try PlaceRepository(inMemory: preview)
+            let locations = try repository.locations()
+            self.repository = repository
+            places = locations
+        } catch {
+            repository = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func addPlace(_ place: PlaceLocation) -> Bool {
+        guard let repository else { return false }
+        do {
+            try repository.add(place)
+            places = try repository.locations()
+            placeRevision += 1
+            errorMessage = nil
+            Task { await refresh() }
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
 
     func checkStatus() {
+        guard !isPreview else { return }
         let updated = service.status
         if status == .enabled && updated != .enabled {
             generation += 1
             requesting = false
-            places = []
+            observations = []
         }
         status = updated
     }
 
     func start() async {
+        guard !isPreview else { return }
         do {
             try service.start()
             errorMessage = nil
@@ -40,11 +74,12 @@ final class WeatherViewModel: ObservableObject {
     }
 
     func stop() {
+        guard !isPreview else { return }
         do {
             try service.stop()
             generation += 1
             requesting = false
-            places = []
+            observations = []
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -53,20 +88,27 @@ final class WeatherViewModel: ObservableObject {
     }
 
     func openSettings() {
+        guard !isPreview else { return }
         service.openSettings()
     }
 
     func refresh() async {
-        guard status == .enabled, !requesting else { return }
+        guard !isPreview, status == .enabled, !requesting else { return }
         let current = generation
+        let revision = placeRevision
         requesting = true
         errorMessage = nil
         defer {
-            if current == generation { requesting = false }
+            if current == generation {
+                requesting = false
+                if revision != placeRevision { Task { await refresh() } }
+            }
         }
         do {
+            guard !places.isEmpty else { return }
+            try await WeatherXPCClient.updatePlaces(places)
             let result = try await WeatherXPCClient.request()
-            if current == generation { places = result }
+            if current == generation, revision == placeRevision { observations = result }
         } catch {
             if current == generation {
                 errorMessage = error.localizedDescription

@@ -72,6 +72,22 @@ private nonisolated final class WeatherReply: @unchecked Sendable {
 
 nonisolated enum WeatherXPCClient {
     static func request() async throws -> [PlaceWeather] {
+        let data = try await call { agent, reply in
+            agent.requestWeather(with: reply)
+        }
+        return try JSONDecoder().decode([PlaceWeather].self, from: data)
+    }
+
+    static func updatePlaces(_ places: [PlaceLocation]) async throws {
+        let payload = try JSONEncoder().encode(places)
+        _ = try await call { agent, reply in
+            agent.updatePlaces(payload, with: reply)
+        }
+    }
+
+    private static func call(
+        _ operation: (WeatherXPCProtocol, @escaping (Data?, String?) -> Void) -> Void
+    ) async throws -> Data {
         let data: Data = try await withCheckedThrowingContinuation {
             continuation in
             let connection = NSXPCConnection(
@@ -92,7 +108,7 @@ nonisolated enum WeatherXPCClient {
                 return
             }
             connection.resume()
-            agent.requestWeather { data, error in
+            operation(agent) { data, error in
                 if let data {
                     completion.finish(.success(data))
                 } else {
@@ -103,10 +119,10 @@ nonisolated enum WeatherXPCClient {
                     )
                 }
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 45) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 90) {
                 completion.finish(.failure(WeatherXPCError.timeout))
             }
         }
-        return try JSONDecoder().decode([PlaceWeather].self, from: data)
+        return data
     }
 }

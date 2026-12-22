@@ -24,8 +24,12 @@ private final class WeatherService: NSObject, WeatherXPCProtocol {
         Task {
             do {
                 var places = try await store.latest()
-                if places.isEmpty {
-                    try await store.refresh()
+                if try await store.hasMissingObservations(in: places) {
+                    do {
+                        try await store.refresh()
+                    } catch {
+                        if places.isEmpty { throw error }
+                    }
                     places = try await store.latest()
                 }
                 guard !places.isEmpty else {
@@ -37,6 +41,18 @@ private final class WeatherService: NSObject, WeatherXPCProtocol {
                 logger.error(
                     "Weather request failed: \(error.localizedDescription, privacy: .private)"
                 )
+                reply(nil, error.localizedDescription)
+            }
+        }
+    }
+
+    func updatePlaces(_ data: Data, with reply: @escaping (Data?, String?) -> Void) {
+        Task {
+            do {
+                let places = try JSONDecoder().decode([PlaceLocation].self, from: data)
+                try await store.updatePlaces(places)
+                reply(Data(), nil)
+            } catch {
                 reply(nil, error.localizedDescription)
             }
         }
