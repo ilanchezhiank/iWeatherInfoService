@@ -19,9 +19,6 @@ nonisolated struct PlaceLocation: Codable, Sendable, Identifiable, Hashable {
     let latitude: Double
     let longitude: Double
 
-    static let bangalore = PlaceLocation(
-        id: "bangalore", name: "Bangalore", latitude: 12.9716, longitude: 77.5946
-    )
     static let limit = 5
 
     var isValid: Bool {

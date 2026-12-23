@@ -89,11 +89,13 @@ nonisolated enum WeatherXPCClient {
         _ operation: (WeatherXPCProtocol, @escaping (Data?, String?) -> Void) ->
             Void
     ) async throws -> Data {
+        let requirement = try WeatherSigning.requirement(for: .agent)
         let data: Data = try await withCheckedThrowingContinuation {
             continuation in
             let connection = NSXPCConnection(
                 machServiceName: WeatherServiceConstants.name
             )
+            connection.setCodeSigningRequirement(requirement)
             connection.remoteObjectInterface = NSXPCInterface(
                 with: WeatherXPCProtocol.self
             )

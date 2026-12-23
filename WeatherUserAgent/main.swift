@@ -66,16 +66,19 @@ private final class WeatherService: NSObject, WeatherXPCProtocol {
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
     private let store: WeatherStore
     private let lifetime: AgentLifetime
+    private let clientRequirement: String
 
-    init(store: WeatherStore, lifetime: AgentLifetime) {
+    init(store: WeatherStore, lifetime: AgentLifetime, clientRequirement: String) {
         self.store = store
         self.lifetime = lifetime
+        self.clientRequirement = clientRequirement
     }
 
     func listener(
         _ listener: NSXPCListener,
         shouldAcceptNewConnection connection: NSXPCConnection
     ) -> Bool {
+        connection.setCodeSigningRequirement(clientRequirement)
         connection.exportedInterface = NSXPCInterface(
             with: WeatherXPCProtocol.self
         )
@@ -91,9 +94,10 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
 }
 
 do {
+    let clientRequirement = try WeatherSigning.requirement(for: .app)
     let store = try WeatherStore()
     let lifetime = AgentLifetime(store: store)
-    let delegate = ListenerDelegate(store: store, lifetime: lifetime)
+    let delegate = ListenerDelegate(store: store, lifetime: lifetime, clientRequirement: clientRequirement)
     let listener = NSXPCListener(machServiceName: WeatherServiceConstants.name)
     listener.delegate = delegate
     listener.resume()
@@ -115,7 +119,7 @@ do {
     }
 } catch {
     logger.fault(
-        "Unable to open weather store: \(error.localizedDescription, privacy: .private)"
+        "Unable to start weather agent: \(error.localizedDescription, privacy: .private)"
     )
     exit(EXIT_FAILURE)
 }
