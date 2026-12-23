@@ -46,7 +46,7 @@ private enum WeatherFetchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse: return "The weather service returned an invalid response."
-        case .invalidPlaces: return "Provide between one and five distinct, valid places."
+        case .invalidPlaces: return "Provide up to five distinct, valid places."
         }
     }
 }
@@ -78,11 +78,6 @@ actor WeatherStore {
             for: WeatherRecord.self, SavedPlace.self,
             configurations: configuration
         )
-        let context = ModelContext(container)
-        if try context.fetchCount(FetchDescriptor<SavedPlace>()) == 0 {
-            context.insert(SavedPlace(.bangalore))
-            try context.save()
-        }
     }
 
     private func locations() throws -> [PlaceLocation] {
@@ -99,6 +94,7 @@ actor WeatherStore {
         for place in stored { context.delete(place) }
         for place in places { context.insert(SavedPlace(place)) }
         try context.save()
+        guard !places.isEmpty else { return }
         // A refresh already in progress may have captured the previous list.
         if let refreshTask { _ = try? await refreshTask.value }
         // The place list is saved even when the weather service is unavailable.

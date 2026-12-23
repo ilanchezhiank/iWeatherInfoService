@@ -15,7 +15,8 @@ for up to five places.
 - Refresh the app's display through XPC shortly after each hour begins.
   The agent continues fetching while the app is closed.
 
-The app starts with Bangalore. Places can be added while the agent is stopped.
+The app starts with no predefined places. Saved places remain available across
+launches. Places can be added while the agent is stopped.
 The app saves them locally and sends the complete list to the agent when it
 connects. The agent stores its own copy and retains weather history across
 stops and restarts.

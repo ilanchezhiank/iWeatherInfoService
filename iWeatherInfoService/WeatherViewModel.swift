@@ -105,10 +105,12 @@ final class WeatherViewModel: ObservableObject {
             }
         }
         do {
-            guard !places.isEmpty else { return }
             try await WeatherXPCClient.updatePlaces(places)
+            guard !places.isEmpty else { return }
             let result = try await WeatherXPCClient.request()
-            if current == generation, revision == placeRevision { observations = result }
+            if current == generation, revision == placeRevision {
+                observations = result
+            }
         } catch {
             if current == generation {
                 errorMessage = error.localizedDescription

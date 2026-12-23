@@ -19,9 +19,6 @@ final class PlaceRepository {
                 for: SavedPlace.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true)
             )
-            let context = ModelContext(container)
-            context.insert(SavedPlace(.bangalore))
-            try context.save()
             return
         }
         let support = try FileManager.default.url(
@@ -45,11 +42,6 @@ final class PlaceRepository {
             for: SavedPlace.self,
             configurations: configuration
         )
-        let context = ModelContext(container)
-        if try context.fetchCount(FetchDescriptor<SavedPlace>()) == 0 {
-            context.insert(SavedPlace(.bangalore))
-            try context.save()
-        }
     }
 
     func locations() throws -> [PlaceLocation] {

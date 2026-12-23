@@ -35,6 +35,10 @@ struct ContentView: View {
                         .foregroundStyle(.red)
                         .textSelection(.enabled)
                 }
+                if model.places.isEmpty {
+                    Text("Add a place to see its weather history.")
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(model.places) { place in
                     weatherTable(place)
                 }

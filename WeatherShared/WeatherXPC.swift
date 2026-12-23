@@ -35,7 +35,7 @@ nonisolated struct PlaceLocation: Codable, Sendable, Identifiable, Hashable {
     }
 
     static func validList(_ places: [PlaceLocation]) -> Bool {
-        guard !places.isEmpty, places.count <= limit, places.allSatisfy(\.isValid),
+        guard places.count <= limit, places.allSatisfy(\.isValid),
               Set(places.map(\.id)).count == places.count else { return false }
         for (index, place) in places.enumerated() {
             if places.prefix(index).contains(where: { $0.isSameLocation(as: place) }) {
