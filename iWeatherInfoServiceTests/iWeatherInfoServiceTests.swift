@@ -10,8 +10,12 @@ import Testing
 @testable import iWeatherInfoService
 
 struct iWeatherInfoServiceTests {
-    @Test func bangaloreRequestUsesExpectedParameters() throws {
-        let components = try #require(URLComponents(url: OpenMeteoForecast.bangaloreURL, resolvingAgainstBaseURL: false))
+    private let samplePlace = PlaceLocation(
+        id: "sample", name: "Sample", latitude: 12.9716, longitude: 77.5946
+    )
+
+    @Test func requestUsesExpectedParameters() throws {
+        let components = try #require(URLComponents(url: OpenMeteoForecast.url(for: samplePlace), resolvingAgainstBaseURL: false))
         #expect(components.scheme == "https")
         #expect(components.host == "api.open-meteo.com")
         #expect(components.path == "/v1/forecast")
@@ -27,12 +31,12 @@ struct iWeatherInfoServiceTests {
         let response = Data(#"{"current":{"temperature_2m":24.5,"precipitation":0.2,"wind_speed_10m":8.1}}"#.utf8)
         let forecast = try JSONDecoder().decode(OpenMeteoForecast.self, from: response)
         let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
-        let place = forecast.bangaloreWeather(fetchedAt: timestamp)
+        let place = forecast.weather(for: samplePlace, fetchedAt: timestamp)
         let data = try JSONEncoder().encode([place])
         let places = try JSONDecoder().decode([PlaceWeather].self, from: data)
         let result = try #require(places.first)
         #expect(places.count == 1)
-        #expect(result.placeID == "bangalore")
+        #expect(result.placeID == samplePlace.id)
         #expect(result.temperature == 24.5)
         #expect(result.precipitation == 0.2)
         #expect(result.windSpeed == 8.1)

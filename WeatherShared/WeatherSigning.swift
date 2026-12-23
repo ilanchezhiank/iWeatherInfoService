@@ -9,7 +9,8 @@ nonisolated enum WeatherSigning {
         var identifier: String {
             switch self {
             case .app: return "com.igaaa.iWeatherInfoService"
-            case .agent: return WeatherServiceConstants.name
+            // A command line tool is signed with its executable name by Xcode.
+            case .agent: return "WeatherUserAgent"
             }
         }
     }
@@ -31,7 +32,9 @@ nonisolated enum WeatherSigning {
         guard SecCodeCopySelf(flags, &code) == errSecSuccess, let code,
               SecCodeCheckValidity(code, flags, nil) == errSecSuccess,
               SecCodeCopyStaticCode(code, flags, &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, flags, &information) == errSecSuccess,
+              SecCodeCopySigningInformation(
+                staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information
+              ) == errSecSuccess,
               let info = information as? [String: Any],
               let team = info[kSecCodeInfoTeamIdentifier as String] as? String,
               team.count == 10,

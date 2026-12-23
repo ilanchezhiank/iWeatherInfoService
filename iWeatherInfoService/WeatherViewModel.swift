@@ -19,6 +19,7 @@ final class WeatherViewModel: ObservableObject {
     private let service = WeatherAgentService()
     private let repository: PlaceRepository?
     private let isPreview: Bool
+    private var placeListLoaded = false
     private var generation = 0
     private var placeRevision = 0
 
@@ -29,6 +30,7 @@ final class WeatherViewModel: ObservableObject {
             let locations = try repository.locations()
             self.repository = repository
             places = locations
+            placeListLoaded = true
         } catch {
             repository = nil
             errorMessage = error.localizedDescription
@@ -39,7 +41,9 @@ final class WeatherViewModel: ObservableObject {
         guard let repository else { return false }
         do {
             try repository.add(place)
+            placeListLoaded = false
             places = try repository.locations()
+            placeListLoaded = true
             placeRevision += 1
             errorMessage = nil
             Task { await refresh() }
@@ -54,7 +58,9 @@ final class WeatherViewModel: ObservableObject {
         guard let repository else { return }
         do {
             try repository.delete(place)
+            placeListLoaded = false
             places = try repository.locations()
+            placeListLoaded = true
             observations.removeAll { $0.placeID == place.id }
             placeRevision += 1
             errorMessage = nil
@@ -79,7 +85,7 @@ final class WeatherViewModel: ObservableObject {
         guard !isPreview else { return }
         do {
             try service.start()
-            errorMessage = nil
+            if repository != nil { errorMessage = nil }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -94,7 +100,7 @@ final class WeatherViewModel: ObservableObject {
             generation += 1
             requesting = false
             observations = []
-            errorMessage = nil
+            if repository != nil { errorMessage = nil }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -107,7 +113,16 @@ final class WeatherViewModel: ObservableObject {
     }
 
     func refresh() async {
-        guard !isPreview, status == .enabled, !requesting else { return }
+        guard !isPreview, let repository, status == .enabled, !requesting else { return }
+        if !placeListLoaded {
+            do {
+                places = try repository.locations()
+                placeListLoaded = true
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
         let current = generation
         let revision = placeRevision
         requesting = true

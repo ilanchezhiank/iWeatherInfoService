@@ -153,6 +153,14 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
                 } else {
+                    if let latest = records.first,
+                       !Calendar.current.isDate(latest.fetchedAt, equalTo: Date(), toGranularity: .hour) {
+                        Label("The latest weather update is overdue. Readings may be out of date.",
+                              systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     VStack(spacing: 0) {
                         tableRow(
                             [

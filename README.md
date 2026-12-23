@@ -29,27 +29,24 @@ stops and restarts.
    pressed. **Stop** unregisters it.
 2. `launchd` starts the agent at the start of each hour using
    `StartCalendarInterval`. It also starts the agent on demand when the app
-   connects to its Mach service. The agent exits after 15 seconds with no
-   active work or connections.
+   connects to its Mach service. With `RunAtLoad` enabled, it also starts when
+   loaded, including at registration or login. The agent exits after 15 seconds
+   with no active work or connections.
 3. The agent fetches current conditions from Open-Meteo when a place has no
    observation for the current hour. It also fetches when the place list
    changes. Successful observations are saved in SwiftData.
 4. The app sends saved locations and requests the latest three records per
-   place over XPC. SwiftUI updates
-   the tables when the response arrives.
+   place over XPC. SwiftUI updates the tables when the response arrives.
 
 When a place is deleted, the app saves the updated list in SwiftData and
 syncs it to the agent over XPC. The agent removes the place and its weather
 records from its store. If the agent is stopped, the app syncs the change
 when the agent is next enabled and the app connects.
 
-### Why the app refresh schedule changed
-
-The app previously polled the agent every minute. With the agent now exiting
-when idle, each XPC poll could cause `launchd` to start it again. The app now
-refreshes shortly after each hour begins, reducing repeated launches. Opening
-the app, adding a place, or pressing **Refresh** can still contact the agent
-immediately.
+The app refreshes shortly after each hour begins to limit launches of the
+agent. Opening the app, adding or deleting a place, or pressing **Refresh**
+can contact the agent immediately. If an hourly update is overdue, the app
+marks the affected readings as potentially out of date.
 
 If the Mac is asleep at a scheduled time, `launchd` combines missed calendar
 events into one launch after wake. The agent checks for an observation in the
@@ -81,7 +78,9 @@ the data.
    background item.
 
 Service registration requires a signed app bundle containing the embedded
-agent executable and LaunchAgent plist. Use **Add Place** to search for another
+agent executable and LaunchAgent plist. The app and agent must use the same
+Apple developer team. Both sides verify the peer's signing team and expected
+identifier before accepting XPC messages. Use **Add Place** to search for another
 location. **Refresh** requests the latest saved observations immediately.
 
 After rebuilding an already registered agent, use **Stop** and **Start** to

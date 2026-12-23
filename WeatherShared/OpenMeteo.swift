@@ -16,10 +16,6 @@ nonisolated struct OpenMeteoForecast: Decodable {
 
     let current: Current
 
-    static var bangaloreURL: URL {
-        url(for: .bangalore)
-    }
-
     static func url(for place: PlaceLocation) -> URL {
         var components = URLComponents()
         components.scheme = "https"
@@ -32,10 +28,6 @@ nonisolated struct OpenMeteoForecast: Decodable {
             URLQueryItem(name: "timezone", value: "auto")
         ]
         return components.url!
-    }
-
-    func bangaloreWeather(fetchedAt: Date) -> PlaceWeather {
-        weather(for: .bangalore, fetchedAt: fetchedAt)
     }
 
     func weather(for place: PlaceLocation, fetchedAt: Date) -> PlaceWeather {

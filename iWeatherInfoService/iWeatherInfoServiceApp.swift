@@ -12,7 +12,7 @@ struct iWeatherInfoServiceApp: App {
     @StateObject private var model = WeatherViewModel()
 
     var body: some Scene {
-        WindowGroup {
+        Window("Weather monitor", id: "weather-monitor") {
             ContentView(model: model)
         }
     }

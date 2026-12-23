@@ -86,16 +86,7 @@ struct AddPlaceView: View {
                 )
                 let response = try await search.start()
                 guard !Task.isCancelled else { return }
-                results = response.mapItems.compactMap { item in
-                    guard let name = item.name else { return nil }
-                    let coordinate = item.placemark.coordinate
-                    return PlaceSearchResult(
-                        name: name,
-                        address: item.placemark.title ?? "",
-                        latitude: coordinate.latitude,
-                        longitude: coordinate.longitude
-                    )
-                }
+                results = response.mapItems.compactMap(searchResult)
                 if results.isEmpty { message = "No matching places found." }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -103,5 +94,22 @@ struct AddPlaceView: View {
             }
             if !Task.isCancelled { searching = false }
         }
+    }
+
+    private func searchResult(_ item: MKMapItem) -> PlaceSearchResult? {
+        guard let name = item.name else { return nil }
+        let coordinate: CLLocationCoordinate2D
+        let address: String
+        if #available(macOS 26.0, *) {
+            coordinate = item.location.coordinate
+            address = item.address?.fullAddress ?? ""
+        } else {
+            coordinate = item.placemark.coordinate
+            address = item.placemark.title ?? ""
+        }
+        return PlaceSearchResult(
+            name: name, address: address,
+            latitude: coordinate.latitude, longitude: coordinate.longitude
+        )
     }
 }
