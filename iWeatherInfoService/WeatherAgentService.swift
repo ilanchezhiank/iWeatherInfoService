@@ -86,7 +86,8 @@ nonisolated enum WeatherXPCClient {
     }
 
     private static func call(
-        _ operation: (WeatherXPCProtocol, @escaping (Data?, String?) -> Void) -> Void
+        _ operation: (WeatherXPCProtocol, @escaping (Data?, String?) -> Void) ->
+            Void
     ) async throws -> Data {
         let data: Data = try await withCheckedThrowingContinuation {
             continuation in

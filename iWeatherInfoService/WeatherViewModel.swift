@@ -50,6 +50,20 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
+    func deletePlace(_ place: PlaceLocation) {
+        guard let repository else { return }
+        do {
+            try repository.delete(place)
+            places = try repository.locations()
+            observations.removeAll { $0.placeID == place.id }
+            placeRevision += 1
+            errorMessage = nil
+            Task { await refresh() }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func checkStatus() {
         guard !isPreview else { return }
         let updated = service.status

@@ -12,6 +12,8 @@ struct ContentView: View {
     @ObservedObject var model: WeatherViewModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddPlace = false
+    @State private var placeToDelete: PlaceLocation?
+    @State private var showingDeleteConfirmation = false
 
     var body: some View {
         ScrollView {
@@ -50,6 +52,16 @@ struct ContentView: View {
         .frame(minWidth: 700, minHeight: 440)
         .sheet(isPresented: $showingAddPlace) {
             AddPlaceView(model: model)
+        }
+        .alert(
+            "Delete place?",
+            isPresented: $showingDeleteConfirmation,
+            presenting: placeToDelete
+        ) { place in
+            Button("Delete", role: .destructive) { model.deletePlace(place) }
+            Button("Cancel", role: .cancel) {}
+        } message: { place in
+            Text("Delete \(place.name) and its weather history?")
         }
         .task {
             while !Task.isCancelled {
@@ -129,7 +141,7 @@ struct ContentView: View {
     private func weatherTable(_ place: PlaceLocation) -> some View {
         let records = model.observations.filter { $0.placeID == place.id }
             .sorted { $0.fetchedAt > $1.fetchedAt }
-        return GroupBox(place.name) {
+        return GroupBox {
             Group {
                 if records.isEmpty {
                     Text(
@@ -170,6 +182,20 @@ struct ContentView: View {
                 }
             }
             .padding(8)
+        } label: {
+            HStack {
+                Text(place.name)
+                Spacer()
+                Button {
+                    placeToDelete = place
+                    showingDeleteConfirmation = true
+                } label: {
+                    Label("Delete \(place.name)", systemImage: "trash")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .help("Delete place")
+            }
         }
     }
 

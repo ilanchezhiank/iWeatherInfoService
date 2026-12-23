@@ -91,10 +91,18 @@ actor WeatherStore {
         let context = ModelContext(container)
         let stored = try context.fetch(FetchDescriptor<SavedPlace>())
         guard Set(stored.map(\.location)) != Set(places) else { return }
+        let previous = Set(stored.map(\.id))
+        let removedIDs = previous.subtracting(places.map(\.id))
+        for id in removedIDs {
+            let records = try context.fetch(
+                FetchDescriptor<WeatherRecord>(predicate: #Predicate { $0.placeID == id })
+            )
+            for record in records { context.delete(record) }
+        }
         for place in stored { context.delete(place) }
         for place in places { context.insert(SavedPlace(place)) }
         try context.save()
-        guard !places.isEmpty else { return }
+        guard places.contains(where: { !previous.contains($0.id) }) else { return }
         // A refresh already in progress may have captured the previous list.
         if let refreshTask { _ = try? await refreshTask.value }
         // The place list is saved even when the weather service is unavailable.

@@ -61,6 +61,16 @@ final class PlaceRepository {
         context.insert(SavedPlace(place))
         try context.save()
     }
+
+    func delete(_ place: PlaceLocation) throws {
+        let context = ModelContext(container)
+        let id = place.id
+        let matches = try context.fetch(
+            FetchDescriptor<SavedPlace>(predicate: #Predicate { $0.id == id })
+        )
+        for match in matches { context.delete(match) }
+        try context.save()
+    }
 }
 
 private enum PlaceListError: LocalizedError {

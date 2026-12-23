@@ -8,6 +8,8 @@ for up to five places.
 
 - Start and stop the LaunchAgent from the main app.
 - Search Maps for a city or address and add up to five distinct places.
+- Delete a place using the trash button beside its name. Confirming removes
+  the place and its weather history.
 - Fetch temperature, precipitation, and wind speed for every saved place at
   the start of each hour and when the place list changes.
 - Display the latest three observations per place in a table, with the local
@@ -16,7 +18,7 @@ for up to five places.
   The agent continues fetching while the app is closed.
 
 The app starts with no predefined places. Saved places remain available across
-launches. Places can be added while the agent is stopped.
+launches. Places can be added or deleted while the agent is stopped.
 The app saves them locally and sends the complete list to the agent when it
 connects. The agent stores its own copy and retains weather history across
 stops and restarts.
@@ -35,6 +37,11 @@ stops and restarts.
 4. The app sends saved locations and requests the latest three records per
    place over XPC. SwiftUI updates
    the tables when the response arrives.
+
+When a place is deleted, the app saves the updated list in SwiftData and
+syncs it to the agent over XPC. The agent removes the place and its weather
+records from its store. If the agent is stopped, the app syncs the change
+when the agent is next enabled and the app connects.
 
 ### Why the app refresh schedule changed
 
